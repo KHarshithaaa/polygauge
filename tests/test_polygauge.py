@@ -37,6 +37,27 @@ def make_glb(gltf_obj: dict, bin_payload: bytes) -> bytes:
     return header + struct.pack("<II", len(json_bytes), 0x4E4F534A) + json_bytes + struct.pack("<II", len(bin_padded), 0x004E4942) + bin_padded
 
 
+def make_webp_vp8(width: int, height: int) -> bytes:
+    frame = b"\x00\x00\x00\x9d\x01\x2a" + struct.pack("<HH", width & 0x3FFF, height & 0x3FFF)
+    riff_body = b"WEBP" + b"VP8 " + struct.pack("<I", len(frame)) + frame
+    return b"RIFF" + struct.pack("<I", len(riff_body)) + riff_body
+
+
+def make_webp_vp8l(width: int, height: int) -> bytes:
+    bits = ((width - 1) & 0x3FFF) | (((height - 1) & 0x3FFF) << 14)
+    chunk_data = b"\x2f" + struct.pack("<I", bits)
+    riff_body = b"WEBP" + b"VP8L" + struct.pack("<I", len(chunk_data)) + chunk_data
+    return b"RIFF" + struct.pack("<I", len(riff_body)) + riff_body
+
+
+def make_webp_vp8x(width: int, height: int) -> bytes:
+    w_bytes = (width - 1).to_bytes(3, "little")
+    h_bytes = (height - 1).to_bytes(3, "little")
+    chunk_data = b"\x00\x00\x00\x00" + w_bytes + h_bytes
+    riff_body = b"WEBP" + b"VP8X" + struct.pack("<I", len(chunk_data)) + chunk_data
+    return b"RIFF" + struct.pack("<I", len(riff_body)) + riff_body
+
+
 class TestPolyGauge(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -114,6 +135,15 @@ class TestPolyGauge(unittest.TestCase):
             code = main([str(no_uv), "--preset", "mobile"])
         self.assertEqual(code, 1)
         self.assertIn("Missing UV coordinates", buf.getvalue())
+
+
+
+    def test_parse_webp_vp8_vp8l_vp8x_and_invalid_dimensions(self) -> None:
+        self.assertEqual(parse_image_dimensions(make_webp_vp8(800, 600)), (800, 600))
+        self.assertEqual(parse_image_dimensions(make_webp_vp8l(1280, 720)), (1280, 720))
+        self.assertEqual(parse_image_dimensions(make_webp_vp8x(2048, 1024)), (2048, 1024))
+        self.assertEqual(parse_image_dimensions(b"RIFF\x10\x00\x00\x00WEBP"), (None, None))
+        self.assertEqual(parse_image_dimensions(b"not-an-image"), (None, None))
 
 
 if __name__ == "__main__":
