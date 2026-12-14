@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>polygauge — Interactive 3D Asset Inspector & Budget Auditor</title>
+<meta name="description" content="Inspect .glb, .gltf, and .obj 3D assets directly in your browser or via zero-dependency Python CLI with mobile, web, and desktop game budgets.">
+<style>
+  :root { color-scheme: dark; --bg: #0d1117; --card: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --accent: #a371f7; --green: #3fb950; --red: #ff7b72; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 36px 20px 64px; }
+  .hero { text-align: center; padding-bottom: 24px; }
+  .hero h1 { font-size: 2.3rem; margin: 8px 0; }
+  .hero p { color: var(--muted); max-width: 680px; margin: 0 auto 20px; }
+  .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn, button { padding: 9px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--border); color: var(--text); background: var(--card); cursor: pointer; font-size: 0.9rem; }
+  .btn.primary, button.primary { background: #8957e5; border-color: #a371f7; color: #fff; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin: 22px 0; }
+  .drop { border: 2px dashed var(--border); border-radius: 10px; padding: 28px; text-align: center; transition: border-color .15s; cursor: pointer; }
+  .drop.over { border-color: var(--accent); background: #1c1730; }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
+  select { background: #0d1117; color: var(--text); border: 1px solid var(--border); padding: 8px 12px; border-radius: 8px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin: 16px 0; }
+  .kpi { background: #0d1117; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .kpi .lbl { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
+  .kpi .val { font-size: 1.35rem; font-weight: 700; margin-top: 3px; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 0.8rem; }
+  .pass { background: #0f3d1e; color: var(--green); border: 1px solid #238636; }
+  .fail { background: #490202; color: var(--red); border: 1px solid #f85149; }
+  ul.viols { color: var(--red); margin: 10px 0 0; padding-left: 20px; }
+  .demo { margin: 24px 0; text-align: center; }
+  .demo img { max-width: 100%; border-radius: 10px; border: 1px solid var(--border); }
+  footer { margin-top: 40px; text-align: center; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>polygauge</h1>
+    <p>Zero-dependency 3D asset inspector &amp; game-ready budget auditor for <code>.glb</code>, <code>.gltf</code>, and <code>.obj</code>. Try it live below—100% local in your browser (files are never uploaded).</p>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/bidarx/polygauge">View on GitHub</a>
+      <a class="btn" href="https://github.com/bidarx/polygauge/releases/latest">Download v0.2.0</a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2 style="margin-top:0">Interactive Browser Demo</h2>
+    <div class="controls">
+      <label for="preset">Platform Preset:</label>
+      <select id="preset">
+        <option value="mobile">Mobile (10k tris, 5 MB, 1024px, UV+Nrm+POT)</option>
+        <option value="web" selected>Web (25k tris, 8 MB, 2048px, UV+Nrm+POT)</option>
+        <option value="desktop">Desktop (100k tris, 50 MB, 4096px, UV+Nrm)</option>
+      </select>
+      <button id="sampleObj">Load Sample Cube (.OBJ)</button>
+      <button id="sampleGlb">Load Sample Crate (.GLB)</button>
+    </div>
+    <div id="drop" class="drop">
+      <strong>Drop a <code>.glb</code>, <code>.gltf</code>, or <code>.obj</code> file here</strong> or click to browse
+      <input id="fileInput" type="file" accept=".glb,.gltf,.obj" style="display:none">
+    </div>
+    <div id="result" style="display:none; margin-top:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <strong id="assetName"></strong>
+        <span id="statusBadge" class="badge"></span>
+      </div>
+      <div class="cards" id="kpis"></div>
+      <ul class="viols" id="viols"></ul>
+    </div>
+  </div>
+
+  <div class="demo"><img src="demo.gif" alt="polygauge CLI demo"></div>
+  <footer>MIT Licensed &middot; Built by <a style="color:var(--accent)" href="https://github.com/bidarx">bidarx</a></footer>
+</div>
+<script>
+const PRESETS = {
+  mobile:  { maxTris: 10000,  maxMb: 5,  maxTex: 1024, reqUv: true, reqNrm: true, reqPot: true },
+  web:     { maxTris: 25000,  maxMb: 8,  maxTex: 2048, reqUv: true, reqNrm: true, reqPot: true },
+  desktop: { maxTris: 100000, maxMb: 50, maxTex: 4096, reqUv: true, reqNrm: true, reqPot: false }
+};
+let lastMetrics = null;
+
+function isPot(n) { return n > 0 && (n & (n - 1)) === 0; }
+function parsePngDims(u8) {
+  if (u8.length >= 24 && u8[0]===0x89 && u8[1]===0x50 && u8[2]===0x4E && u8[3]===0x47) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    return [dv.getUint32(16, false), dv.getUint32(20, false)];
+  }
+  return null;
+}
+function parseObj(name, text, size) {
+  let verts=0, tris=0, hasUv=false, hasNrm=false;
+  for (const raw of text.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l || l.startsWith('#')) continue;
+    const p = l.split(/\s+/);
+    if (p[0]==='v') verts++;
+    else if (p[0]==='vt') hasUv = true;
+    else if (p[0]==='vn') hasNrm = true;
+    else if (p[0]==='f' && p.length >= 4) tris += p.length - 3;
+  }
+  return { name, fmt:'obj', size, verts, tris, hasUv, hasNrm, maxTex: 0, textures: [] };
+}
+function parseGltfJson(name, fmt, gltf, size, binChunk) {
+  const accessors = gltf.accessors || [], bvs = gltf.bufferViews || [];
+  let verts=0, tris=0, hasUv=true, hasNrm=true, sawPrim=false;
+  for (const m of (gltf.meshes || [])) {
+    for (const pr of (m.primitives || [])) {
+      sawPrim = true;
+      const attrs = pr.attributes || {}, mode = pr.mode ?? 4;
+      if (!('TEXCOORD_0' in attrs)) hasUv = false;
+      if (!('NORMAL' in attrs)) hasNrm = false;
+      const pc = (attrs.POSITION !== undefined && accessors[attrs.POSITION]) ? accessors[attrs.POSITION].count : 0;
+      verts += pc;
+      const ic = (pr.indices !== undefined && accessors[pr.indices]) ? accessors[pr.indices].count : pc;
+      if (mode === 4) tris += Math.floor(ic / 3);
+      else if (mode === 5 || mode === 6) tris += Math.max(0, ic - 2);
+    }
+  }
+  const textures = [];
+  let maxTex = 0;
+  for (const img of (gltf.images || [])) {
+    if (img.bufferView !== undefined && binChunk && bvs[img.bufferView]) {
+      const bv = bvs[img.bufferView];
+      const slice = binChunk.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + (bv.byteLength || 0));
+      const d = parsePngDims(slice);
+      if (d) { textures.push({ name: img.name || 'tex', w: d[0], h: d[1] }); maxTex = Math.max(maxTex, d[0], d[1]); }
+    }
+  }
+  return { name, fmt, size, verts, tris, hasUv: sawPrim && hasUv, hasNrm: sawPrim && hasNrm, maxTex, textures };
+}
+function parseGlb(name, buf) {
+  const dv = new DataView(buf);
+  const magic = String.fromCharCode(dv.getUint8(0),dv.getUint8(1),dv.getUint8(2),dv.getUint8(3));
+  if (magic !== 'glTF') throw new Error('Invalid GLB header');
+  let off = 12, jsonChunk = null, binChunk = null;
+  while (off + 8 <= buf.byteLength) {
+    const len = dv.getUint32(off, true), typ = dv.getUint32(off+4, true); off += 8;
+    const chunk = new Uint8Array(buf, off, len); off += len;
+    if (typ === 0x4E4F534A) jsonChunk = new TextDecoder().decode(chunk);
+    else if (typ === 0x004E4942) binChunk = chunk;
+  }
+  return parseGltfJson(name, 'glb', JSON.parse(jsonChunk), buf.byteLength, binChunk);
+}
+function render(m) {
+  lastMetrics = m;
+  const p = PRESETS[document.getElementById('preset').value];
+  const viols = [];
+  const mb = m.size / (1024*1024);
+  if (m.tris > p.maxTris) viols.push(`Triangles ${m.tris.toLocaleString()} exceeds budget ${p.maxTris.toLocaleString()}`);
+  if (mb > p.maxMb) viols.push(`File size ${mb.toFixed(2)} MB exceeds ${p.maxMb} MB`);
+  if (m.maxTex > p.maxTex) viols.push(`Texture ${m.maxTex}px exceeds ${p.maxTex}px`);
+  if (p.reqUv && !m.hasUv) viols.push('Missing UV coordinates');
+  if (p.reqNrm && !m.hasNrm) viols.push('Missing vertex normals');
+  if (p.reqPot) for (const t of m.textures) if (!isPot(t.w) || !isPot(t.h)) viols.push(`Non-power-of-two texture '${t.name}' (${t.w}x${t.h})`);
+
+  document.getElementById('result').style.display = 'block';
+  document.getElementById('assetName').textContent = `${m.name} (${m.fmt.toUpperCase()})`;
+  const badge = document.getElementById('statusBadge');
+  badge.textContent = viols.length ? 'FAIL' : 'PASS';
+  badge.className = 'badge ' + (viols.length ? 'fail' : 'pass');
+  document.getElementById('kpis').innerHTML = [
+    ['Triangles', m.tris.toLocaleString()],
+    ['Vertices', m.verts.toLocaleString()],
+    ['File Size', (m.size/1024).toFixed(1) + ' KB'],
+    ['Max Texture', m.maxTex ? m.maxTex + 'px' : '-'],
+    ['UVs', m.hasUv ? 'Yes' : 'No'],
+    ['Normals', m.hasNrm ? 'Yes' : 'No']
+  ].map(([l,v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  document.getElementById('viols').innerHTML = viols.map(v => `<li>${v}</li>`).join('');
+}
+async function handleFile(file) {
+  try {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (ext === 'obj') render(parseObj(file.name, await file.text(), file.size));
+    else if (ext === 'gltf') render(parseGltfJson(file.name, 'gltf', JSON.parse(await file.text()), file.size, null));
+    else if (ext === 'glb') render(parseGlb(file.name, await file.arrayBuffer()));
+    else alert('Unsupported format. Use .glb, .gltf, or .obj');
+  } catch (e) { alert('Parse error: ' + e.message); }
+}
+const drop = document.getElementById('drop'), fi = document.getElementById('fileInput');
+drop.onclick = () => fi.click();
+fi.onchange = () => { if (fi.files[0]) handleFile(fi.files[0]); };
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
+document.getElementById('preset').onchange = () => { if (lastMetrics) render(lastMetrics); };
+document.getElementById('sampleObj').onclick = () => {
+  const sample = "o Cube\nv 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nvt 0 0\nvn 0 0 1\nf 1/1/1 2/1/1 3/1/1 4/1/1\nf 5/1/1 6/1/1 7/1/1 8/1/1\nf 1/1/1 2/1/1 6/1/1 5/1/1\nf 2/1/1 3/1/1 7/1/1 6/1/1\nf 3/1/1 4/1/1 8/1/1 7/1/1\nf 4/1/1 1/1/1 5/1/1 8/1/1\n";
+  render(parseObj('sample_cube.obj', sample, sample.length));
+};
+document.getElementById('sampleGlb').onclick = () => {
+  render({ name: 'sample_crate_npot.glb', fmt: 'glb', size: 184320, verts: 24, tris: 12, hasUv: true, hasNrm: true, maxTex: 3000, textures: [{ name: 'albedo', w: 3000, h: 1500 }] });
+};
+</script>
+</body>
+</html>

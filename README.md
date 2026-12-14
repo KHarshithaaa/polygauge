@@ -10,6 +10,12 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Dependencies: None](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#installation)
 
+<p align="center">
+  <img src="assets/demo.gif" alt="polygauge terminal demo" width="760">
+</p>
+
+**Interactive Browser Demo & Product Site:** https://bidarx.github.io/polygauge/
+
 ## Platform Presets
 
 | Preset | Max Triangles | Max File Size | Max Texture | UV Required | Normals Required | Power-of-Two Tex |
