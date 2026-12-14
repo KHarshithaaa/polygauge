@@ -1,3 +1,3 @@
-"""polygauge — Zero-dependency 3D asset inspector and budget auditor (.glb/.gltf/.obj)."""
+"""polygauge — Zero-dependency 3D asset inspector, presets, HTML report, and lightweight GUI."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
