@@ -104,19 +104,29 @@ def parse_image_dimensions(data: bytes) -> tuple[int | None, int | None]:
             idx += seg_len
 
     # WebP RIFF container: VP8 (lossy), VP8L (lossless), VP8X (extended)
-    if len(data) >= 16 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+    if len(data) >= 20 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        riff_size = struct.unpack("<I", data[4:8])[0]
+        riff_end = 8 + riff_size
+        if riff_size < 12 or riff_end > len(data):
+            return None, None
+
         chunk_type = data[12:16]
-        if chunk_type == b"VP8 " and len(data) >= 30:
+        chunk_size = struct.unpack("<I", data[16:20])[0]
+        chunk_end = 20 + chunk_size + (chunk_size & 1)
+        if chunk_end > riff_end:
+            return None, None
+
+        if chunk_type == b"VP8 " and chunk_size >= 10:
             if data[23:26] == b"\x9d\x01\x2a":
                 raw_w, raw_h = struct.unpack("<HH", data[26:30])
                 return raw_w & 0x3FFF, raw_h & 0x3FFF
-        elif chunk_type == b"VP8L" and len(data) >= 25:
+        elif chunk_type == b"VP8L" and chunk_size >= 5:
             if data[20] == 0x2F:
                 bits = struct.unpack("<I", data[21:25])[0]
                 width = (bits & 0x3FFF) + 1
                 height = ((bits >> 14) & 0x3FFF) + 1
                 return width, height
-        elif chunk_type == b"VP8X" and len(data) >= 30:
+        elif chunk_type == b"VP8X" and chunk_size >= 10:
             width = 1 + int.from_bytes(data[24:27], "little")
             height = 1 + int.from_bytes(data[27:30], "little")
             return width, height
